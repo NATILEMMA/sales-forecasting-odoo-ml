@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_sale_forecast_root" name="Forecasting"
+              parent="sale.sale_menu_root" sequence="50"/>
+    <menuitem id="menu_sale_forecast_list" name="Sales Forecasts"
+              parent="menu_sale_forecast_root"
+              action="action_sale_forecast" sequence="10"/>
+</odoo>
