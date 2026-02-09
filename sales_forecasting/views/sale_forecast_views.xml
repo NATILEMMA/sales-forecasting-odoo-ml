@@ -1,16 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
+    <!-- ================================================================
+         sale.forecast.line  –  Graph / Pivot / List views
+    ================================================================ -->
+
+    <record id="view_sale_forecast_line_graph" model="ir.ui.view">
+        <field name="name">sale.forecast.line.graph</field>
+        <field name="model">sale.forecast.line</field>
+        <field name="arch" type="xml">
+            <graph string="Sales Forecast Chart" type="line" sample="1">
+                <field name="date" type="row"/>
+                <field name="predicted_revenue" type="measure"/>
+                <field name="actual_revenue"    type="measure"/>
+            </graph>
+        </field>
+    </record>
+
+    <record id="view_sale_forecast_line_pivot" model="ir.ui.view">
+        <field name="name">sale.forecast.line.pivot</field>
+        <field name="model">sale.forecast.line</field>
+        <field name="arch" type="xml">
+            <pivot string="Forecast Analysis" sample="1">
+                <field name="date"              type="row" interval="month"/>
+                <field name="is_forecast"       type="col"/>
+                <field name="actual_revenue"    type="measure"/>
+                <field name="predicted_revenue" type="measure"/>
+                <field name="revenue_variance"  type="measure"/>
+                <field name="actual_qty"        type="measure"/>
+                <field name="predicted_qty"     type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="view_sale_forecast_line_list" model="ir.ui.view">
+        <field name="name">sale.forecast.line.list</field>
+        <field name="model">sale.forecast.line</field>
+        <field name="arch" type="xml">
+            <list string="Forecast Data"
+                  decoration-info="is_forecast == True"
+                  decoration-muted="actual_revenue == 0 and not is_forecast">
+                <field name="period"/>
+                <field name="date"/>
+                <field name="is_forecast"           string="Future?" optional="show"/>
+                <field name="actual_revenue"        string="Actual Revenue"    sum="Total Actual"/>
+                <field name="predicted_revenue"     string="Predicted Revenue" sum="Total Predicted"/>
+                <field name="revenue_variance"      string="Variance"          sum="Total Variance" optional="show"/>
+                <field name="revenue_variance_pct"  string="Var %" optional="show"/>
+                <field name="actual_qty"            string="Actual Qty"    sum="Total Actual Qty"     optional="show"/>
+                <field name="predicted_qty"         string="Predicted Qty" sum="Total Predicted Qty"  optional="show"/>
+            </list>
+        </field>
+    </record>
+
+    <!-- Action to open forecast lines standalone (used by smart button) -->
+    <record id="action_sale_forecast_line" model="ir.actions.act_window">
+        <field name="name">Forecast Data</field>
+        <field name="res_model">sale.forecast.line</field>
+        <field name="view_mode">graph,pivot,list</field>
+    </record>
+
+
+    <!-- ================================================================
+         sale.forecast  –  List / Form views
+    ================================================================ -->
+
     <record id="view_sale_forecast_list" model="ir.ui.view">
         <field name="name">sale.forecast.list</field>
         <field name="model">sale.forecast</field>
         <field name="arch" type="xml">
-            <list string="Sales Forecasts">
+            <list string="Sales Forecasts"
+                  decoration-success="state == 'done'"
+                  decoration-danger="state == 'failed'">
                 <field name="name"/>
-                <field name="date_from"/>
-                <field name="date_to"/>
+                <field name="date_from"   string="From"/>
+                <field name="date_to"     string="To"/>
                 <field name="granularity"/>
-                <field name="state" widget="badge"/>
+                <field name="model_used"  string="Model"/>
+                <field name="rmse"        string="RMSE"    optional="show"/>
+                <field name="r2"          string="R²"      optional="show"/>
+                <field name="forecast_line_count" string="Future Periods"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'done'"
+                       decoration-danger="state == 'failed'"
+                       decoration-warning="state == 'draft'"/>
             </list>
         </field>
     </record>
@@ -21,33 +94,180 @@
         <field name="arch" type="xml">
             <form string="Sales Forecast">
                 <header>
-                    <button name="action_run_forecast" string="Run Forecast"
-                            type="object" class="btn-primary"
+                    <!-- Run for first time or after reset -->
+                    <button name="action_run_forecast"
+                            string="Run Forecast"
+                            type="object"
+                            class="btn-primary"
                             invisible="state == 'done'"/>
-                    <button name="action_reset_to_draft" string="Reset"
-                            type="object" invisible="state == 'draft'"/>
-                    <field name="state" widget="statusbar"/>
+                    <!-- Re-run when already done -->
+                    <button name="action_run_forecast"
+                            string="Re-run Forecast"
+                            type="object"
+                            invisible="state != 'done'"/>
+                    <button name="action_reset_to_draft"
+                            string="Reset to Draft"
+                            type="object"
+                            invisible="state == 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,done,failed"/>
                 </header>
+
                 <sheet>
-                    <group>
-                        <field name="name"/>
-                        <field name="date_from"/>
-                        <field name="date_to"/>
-                        <field name="granularity"/>
-                        <field name="forecast_periods"/>
-                        <field name="model_type"/>
-                    </group>
-                    <field name="notes"/>
+                    <!-- Smart button row -->
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_chart"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-line-chart"
+                                invisible="state != 'done'">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_value">
+                                    <field name="forecast_line_count"/>
+                                </span>
+                                <span class="o_stat_text">Forecast Periods</span>
+                            </div>
+                        </button>
+                        <button name="action_view_chart"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-history"
+                                invisible="state != 'done'">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_value">
+                                    <field name="line_count"/>
+                                </span>
+                                <span class="o_stat_text">Total Periods</span>
+                            </div>
+                        </button>
+                    </div>
+
+                    <!-- Title -->
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" placeholder="e.g. Monthly Forecast Q1 2026"/>
+                        </h1>
+                    </div>
+
+                    <notebook>
+                        <!-- ---- Tab 1: Configuration ---- -->
+                        <page string="Configuration" name="config">
+                            <group>
+                                <group string="Historical Data Range">
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                </group>
+                                <group string="Forecast Settings">
+                                    <field name="granularity"/>
+                                    <field name="forecast_periods"
+                                           help="Number of future months/weeks to predict after 'Historical Data To'"/>
+                                    <field name="model_type"/>
+                                </group>
+                            </group>
+                            <group string="Data Filters (Optional – leave empty for all data)">
+                                <field name="product_ids" widget="many2many_tags"
+                                       placeholder="All products"/>
+                                <field name="partner_ids" widget="many2many_tags"
+                                       placeholder="All customers"/>
+                            </group>
+                            <div class="alert alert-info" role="alert"
+                                 invisible="state != 'draft'">
+                                <strong>How it works:</strong>
+                                Odoo reads your confirmed sales orders for the selected period,
+                                trains a machine learning regression model, and predicts future revenue
+                                and quantities. Make sure
+                                <code>numpy</code>, <code>pandas</code>, and
+                                <code>scikit-learn</code> are installed on your server.
+                            </div>
+                        </page>
+
+                        <!-- ---- Tab 2: ML Results ---- -->
+                        <page string="ML Results" name="results" invisible="state == 'draft'">
+                            <group invisible="state != 'done'">
+                                <group string="Model Performance (Revenue)">
+                                    <field name="model_used"/>
+                                    <field name="rmse"
+                                           help="Root Mean Square Error – lower means more accurate predictions."/>
+                                    <field name="mae"
+                                           help="Mean Absolute Error – average absolute difference between actual and predicted revenue."/>
+                                    <field name="r2"
+                                           help="R² Score – 1.0 is perfect. Values above 0.8 are considered good."/>
+                                </group>
+                                <group string="Interpretation Guide">
+                                    <div class="o_field_widget">
+                                        <ul style="margin:0;padding-left:16px;">
+                                            <li><strong>RMSE / MAE</strong>: Error expressed in your currency. Lower is better.</li>
+                                            <li><strong>R² ≥ 0.8</strong>: Strong fit – model explains &gt;80% of variance.</li>
+                                            <li><strong>R² 0.5–0.8</strong>: Moderate fit – useful but with caution.</li>
+                                            <li><strong>R² &lt; 0.5</strong>: Weak fit – consider more historical data.</li>
+                                        </ul>
+                                    </div>
+                                </group>
+                            </group>
+
+                            <!-- Error state -->
+                            <div class="alert alert-danger" role="alert"
+                                 invisible="state != 'failed'">
+                                <strong>Forecasting Failed</strong>
+                                <field name="error_message" readonly="1"/>
+                            </div>
+
+                            <!-- Notes -->
+                            <group string="Analysis Notes" invisible="state != 'done'">
+                                <field name="notes" nolabel="1"
+                                       placeholder="Add your analysis, observations, or business context here..."/>
+                            </group>
+                        </page>
+
+                        <!-- ---- Tab 3: Forecast Data Table ---- -->
+                        <page string="Forecast Data" name="data" invisible="state != 'done'">
+                            <div class="alert alert-info" role="alert">
+                                Rows highlighted in <strong style="color:#0d6efd;">blue</strong>
+                                are future forecasts. Rows in normal colour are historical in-sample fits
+                                (actual vs model prediction on past data).
+                            </div>
+                            <field name="line_ids" readonly="1">
+                                <list decoration-info="is_forecast == True"
+                                      decoration-muted="actual_revenue == 0 and not is_forecast">
+                                    <field name="period"            string="Period"/>
+                                    <field name="date"              string="Date"/>
+                                    <field name="is_forecast"       string="Future?"/>
+                                    <field name="actual_revenue"    string="Actual Revenue"
+                                                                    sum="Total Actual Revenue"/>
+                                    <field name="predicted_revenue" string="Predicted Revenue"
+                                                                    sum="Total Predicted Revenue"/>
+                                    <field name="revenue_variance"  string="Variance"
+                                                                    sum="Total Variance"/>
+                                    <field name="revenue_variance_pct" string="Var %"/>
+                                    <field name="actual_qty"        string="Actual Qty"
+                                                                    optional="show"/>
+                                    <field name="predicted_qty"     string="Predicted Qty"
+                                                                    optional="show"/>
+                                </list>
+                            </field>
+                        </page>
+                    </notebook>
                 </sheet>
+
+                <!-- Chatter for audit trail -->
                 <chatter/>
             </form>
         </field>
     </record>
 
+    <!-- Main window action for sale.forecast -->
     <record id="action_sale_forecast" model="ir.actions.act_window">
         <field name="name">Sales Forecasts</field>
         <field name="res_model">sale.forecast</field>
         <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Create your first Sales Forecast
+            </p>
+            <p>
+                Use machine learning to predict future revenue and quantities
+                based on your historical Odoo sales data.
+            </p>
+        </field>
     </record>
 
 </odoo>
